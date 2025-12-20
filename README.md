@@ -1,27 +1,94 @@
-# QRMVL: Quantum-Resilient Modular Value Layer for Bitcoin
+# 🚀 QRMVL: Quantum-Resilient Modular Value Layer for Bitcoin
 
-**Author:** Karin Lee ([karin.blockdev@gmail.com](mailto:karin.blockdev@gmail.com)) </br>
-**Status:** Work-in-Progress (Draft Proposal)</br>
-**License:** MIT
+[![License: MIT/Apache-2.0](https://img.shields.io/badge/License-MIT%2FApache--2.0-blue.svg)](#)
+[![Status: Draft Proposal](https://img.shields.io/badge/Status-Draft%20Proposal-orange.svg)](#)
+[![Bitcoin-dev: Proposed](https://img.shields.io/badge/Bitcoin--dev-Proposed-green.svg)](#)
 
-QRMVL is a modular, soft-fork compatible upgrade path for Bitcoin, designed to provide long-term resilience against quantum computing threats. By leveraging Taproot's extensibility and a hybrid signature architecture, QRMVL balances security, efficiency, and backward compatibility.
-
-## 🚀 Key Features
-- **Witness v2+ Integration:** Seamless opt-in PQC migration without consensus breaks.
-- **Hybrid Signature Model:** Optimized use of Stateful (LMS/XMSS) for UTXO spending and Stateless (SPHINCS+) for master/HD keys.
-- **LHT (Linear Hash Tree) Optimization:** Parallelized verification achieving ~45-65% reduction in critical-path latency.
-- **Adaptive P2PQS Tiers:** User-selectable security levels (128, 192, 256-bit) to manage fee overhead.
-
-## 🛠 Technical Overview
-The QRMVL architecture splits responsibilities across the Bitcoin layer to minimize signature bloat while maintaining strict one-time-use semantics for stateful schemes.
-
-### Performance Benchmarks (Draft)
-- **Verification Speed:** ~1.2ms (LHT-optimized SPHINCS+ 128)
-- **Signature Size Reduction:** ~35% compared to standard stateless implementations.
-
-## 📄 Documentation
-- [Full Whitepaper (PDF)](./docs/whitepaper_draft.pdf)
-- [BIP Draft Specification](./docs/bip_specification.md)
+**Author:** **Karin (Eunji) Lee** | [karin.blockdev@gmail.com](mailto:karin.blockdev@gmail.com)  
+*Original creator and copyright holder of the QRMVL architecture.*
 
 ---
-© 2024 Karin Lee. All rights reserved.
+
+## **🔒 Project Overview**
+**QRMVL** is a modular, soft-fork-compatible upgrade path for Bitcoin, designed to provide long-term resilience against quantum computing threats. While Bitcoin currently relies on Schnorr/ECDSA, QRMVL introduces a practical transition framework that balances **security, signature size, and verification speed.**
+
+Unlike existing PQC proposals, QRMVL is designed specifically for the **Bitcoin UTXO model** and **heterogeneous hardware environments** (from mobile wallets to institutional HSMs).
+
+
+
+---
+
+## **🛠 Core Technical Pillars**
+
+### **1. Witness-Level PQC Opt-in (Soft-fork Compatible)**
+Leveraging Taproot (BIP 341/342) and witness versioning (v2+), QRMVL allows for a voluntary, non-disruptive migration. Legacy nodes continue to operate normally while upgraded nodes enforce PQC validation.
+
+### **2. Adaptive P2PQS Address Tiers**
+Users can choose their security level based on their value-at-risk:
+* **P2PQS-128:** For micro-payments and lightweight devices (minimized signature bloat).
+* **P2PQS-192:** For general-purpose personal wallets.
+* **P2PQS-256:** For institutional custody and long-term cold storage.
+
+### **3. Hybrid Stateful-Stateless Signature Model**
+* **Stateful (LMS/XMSS) for UTXOs:** Capitalizes on the "one-time-spend" nature of UTXOs to reduce signature size.
+* **Stateful management is handled via the Taproot Annex** to prevent index reuse.
+* **Stateless (SPHINCS+) for Master/HD Keys:** Maintains the familiar UX of Hierarchical Deterministic (HD) wallets.
+
+
+
+### **4. LHT (Linear Hash Tree) Optimization**
+Applying STARK-style Linear Hash Trees to Merkle-based signatures. 
+* **Performance:** ~45-65% faster verification via vector-parallel hashing (SIMD/GPU friendly).
+* **Efficiency:** Shallower Merkle depth compared to standard SPHINCS+ implementations.
+
+
+
+---
+
+## **📂 Repository Structure**
+
+```text
+├── SPECS/                      # Detailed technical specifications
+│   ├── witness_pqc_optin.md     # Taproot v2+ implementation logic
+│   ├── p2pqs_adaptive_security.md # Tiered security levels
+│   ├── hybrid_pqc_model.md      # Stateful/Stateless integration
+│   ├── lht_optimization.md      # Mathematical optimization of hash trees
+│   └── comparison_existing_pqc.md # QRMVL vs. SPHINCS+, Dilithium, etc.
+├── whitepaper/                 # Academic and technical documentation
+│   ├── QRMVL_Whitepaper_Updated.pdf
+│   └── QRMVL_whitepaper_en.md
+├── submission/                 # Mailing list (bitcoin-dev) materials
+│   └── bitcoin-dev_final_email.txt
+└── LICENSE                     # Dual-licensed (MIT / Apache 2.0)
+---
+```
+## 2. Expected Q&A (FAQ.md)
+
+```markdown
+# Q&A for QRMVL Proposal
+
+### 1. How does QRMVL prevent stateful index reuse?
+QRMVL proposes using the **Taproot Annex** to record used indices at the protocol level. If a transaction attempts to reuse an index for a specific UTXO, it will be rejected by mempool policy and consensus rules.
+
+### 2. Isn't the signature size too large for Bitcoin?
+While PQC signatures are larger than Schnorr, QRMVL's **Hybrid Model** reduces bloat by ~35% compared to pure stateless schemes. The **Adaptive Tiers** also allow users to opt for smaller signatures if their risk profile allows it.
+
+### 3. Why Hash-based instead of Lattice-based?
+Hash-based signatures (SPHINCS+, XMSS) rely on the security of cryptographic hashes, which is much more understood and conservative than the mathematical assumptions of Lattice-based schemes.
+
+### 4. Will this require a Hard-fork?
+No. By using **Witness Versioning (v2+)**, it is a pure soft-fork. Old nodes will see these transactions as "Anyone-Can-Spend" but will not invalidate them.
+
+### 5. What about validation speed?
+Our **LHT optimization** allows for parallel processing. Modern nodes with multi-core CPUs or GPUs can verify QRMVL signatures with minimal impact on block propagation.
+
+```
+### 📈 Expected Performance (Benchmarks)
+
+![QRMVL Performance Benchmarks](./images/benchmarks.png)
+
+| Metric | Schnorr (Current) | **QRMVL-LHT (Proposed)** | Standard SPHINCS+ |
+| :--- | :--- | :--- | :--- |
+| **Verification Latency** | ~0.1 ms | **1.2 ms** | 2.8 ms |
+| **Avg. Signature Size** | 64 bytes | **~8-12 KB** | ~17-30 KB |
+| **Quantum Security** | 0-bit | **128~256-bit** | 128~256-bit |
