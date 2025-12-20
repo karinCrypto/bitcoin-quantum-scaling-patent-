@@ -1,7 +1,7 @@
 # QRMVL: Quantum-Resilient Modular Value Layer for Bitcoin
 
-**Author:** Karin Lee ([karin.blockdev@gmail.com](mailto:karin.blockdev@gmail.com))
-**Status:** Work-in-Progress (Draft Proposal)
+**Author:** Karin Lee ([karin.blockdev@gmail.com](mailto:karin.blockdev@gmail.com)) </br>
+**Status:** Work-in-Progress (Draft Proposal)</br>
 **License:** MIT
 
 QRMVL is a modular, soft-fork compatible upgrade path for Bitcoin, designed to provide long-term resilience against quantum computing threats. By leveraging Taproot's extensibility and a hybrid signature architecture, QRMVL balances security, efficiency, and backward compatibility.
