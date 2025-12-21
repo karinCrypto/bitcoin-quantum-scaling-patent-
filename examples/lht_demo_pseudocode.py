@@ -1,5 +1,6 @@
 # lht_demo_pseudocode.py
 # Demonstration pseudocode for LHT verification (parallel-friendly)
+#Python에서 LHT 검증 로직이 어떻게 구조화되는지 보여주는 샘플 예제
 
 import hashlib
 from typing import List
