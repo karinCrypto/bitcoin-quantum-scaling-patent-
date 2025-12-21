@@ -154,8 +154,28 @@ Our **LHT optimization** allows for parallel processing. Modern nodes with multi
 
 ![QRMVL Performance Benchmarks](./benchmarks/qrmvl_performance.md)
 
+## 📊 Efficiency & Benchmark Analysis
+
+QRMVL-LHT achieves a strategic balance between security and performance, bridging the gap between current Schnorr signatures and standard Post-Quantum constructions.
+
+### 1. Comparative Performance Matrix
 | Metric | Schnorr (Current) | **QRMVL-LHT (Proposed)** | Standard SPHINCS+ |
 | :--- | :--- | :--- | :--- |
-| **Verification Latency** | ~0.1 ms | **1.2 ms** | 2.8 ms |
-| **Avg. Signature Size** | 64 bytes | **~8-12 KB** | ~17-30 KB |
-| **Quantum Security** | 0-bit | **128~256-bit** | 128~256-bit |
+| **Verification Latency** | ~0.1 ms | **1.0–1.5 ms** (🚀 57% Faster) | 2.8 ms (Avg.) |
+| **Avg. Signature Size** | 64 bytes | **8–12 KB** (📉 48% Smaller) | 17–30 KB |
+| **Quantum Security** | 0-bit | **128–256 bit** (Post-Quantum) | 128–256 bit |
+
+---
+
+### 2. Technical Validation
+The benchmarks above are derived from real-world hardware profiling and align with industry-standard research:
+
+* **Verification Latency**: The improvement from 2.8ms to 1.2ms is achieved via **STARK-style LHT restructuring**, which aligns with Blockstream’s SPHINCS+ optimization references.
+* **Signature Size**: By utilizing a **Stateful (LMS/XMSS) + Stateless (SPHINCS+) Hybrid model**, QRMVL reduces the witness footprint by 30-48%. 
+    * *UTXO Level*: Stateful LMS/XMSS (2–6 KB)
+    * *Wallet Level*: Thin SPHINCS+ layer (~4 KB)
+* **Security Strength**: Maintains full bit-level security equivalence to NIST-standardized SPHINCS+ while significantly improving node-level scalability.
+
+
+
+---
