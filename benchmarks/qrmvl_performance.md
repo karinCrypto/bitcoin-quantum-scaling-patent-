@@ -88,7 +88,7 @@ def measure_lht_scaling(proof_depth, k_values):
 if __name__ == "__main__":
     # Test across common SIMD/GPU widths
     measure_lht_scaling(proof_depth=16, k_values=[4, 16, 64, 256, 1024])
-
+```
 ## 7. Future Work
 ASIC Implementation: Exploring FPGA/ASIC-specific optimizations for $k > 4096$.
 Taproot Integration: Refining witness discount models for QRMVL-specific opcodes.
