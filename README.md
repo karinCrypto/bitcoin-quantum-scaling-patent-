@@ -152,7 +152,7 @@ Our **LHT optimization** allows for parallel processing. Modern nodes with multi
 ```
 ### 📈 Expected Performance (Benchmarks)
 
-![QRMVL Performance Benchmarks](./images/benchmarks.png)
+![QRMVL Performance Benchmarks](./benchmarks/qrmvl_performance.md)
 
 | Metric | Schnorr (Current) | **QRMVL-LHT (Proposed)** | Standard SPHINCS+ |
 | :--- | :--- | :--- | :--- |
