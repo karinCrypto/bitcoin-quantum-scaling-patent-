@@ -48,18 +48,85 @@ Applying STARK-style Linear Hash Trees to Merkle-based signatures.
 ## **📂 Repository Structure**
 
 ```text
-├── SPECS/                      # Detailed technical specifications
-│   ├── witness_pqc_optin.md     # Taproot v2+ implementation logic
-│   ├── p2pqs_adaptive_security.md # Tiered security levels
-│   ├── hybrid_pqc_model.md      # Stateful/Stateless integration
-│   ├── lht_optimization.md      # Mathematical optimization of hash trees
-│   └── comparison_existing_pqc.md # QRMVL vs. SPHINCS+, Dilithium, etc.
-├── whitepaper/                 # Academic and technical documentation
-│   ├── QRMVL_Whitepaper_Updated.pdf
-│   └── QRMVL_whitepaper_en.md
-├── submission/                 # Mailing list (bitcoin-dev) materials
-│   └── bitcoin-dev_final_email.txt
-└── LICENSE                     # Dual-licensed (MIT / Apache 2.0)
+bitcoin-quantum-scaling/
+│
+├── README.md
+│   # Main project overview, architecture summary, key concepts, installation notes.
+│
+├── LICENSE-MIT
+│   # MIT license for permissive open-source use.
+│
+├── LICENSE-APACHE
+│   # Apache 2.0 license — dual licensing option.
+│
+├── whitepaper/
+│   ├── QRMVL_Whitepaper_Full.pdf
+│   │   # Main full-length whitepaper (15–20 pages).
+│   │
+│   ├── QRMVL_Whitepaper_IEEE.pdf
+│   │   # IEEE-formatted 2-column academic paper version.
+│   │
+│   ├── QRMVL_Whitepaper_Designed.pdf
+│   │   # Designed/visual version with diagrams and structured layout.
+│   │
+│   ├── QRMVL_whitepaper_en.md
+│   │   # Markdown version for GitHub readability and diff-friendly edits.
+│   │
+│   └── diagrams/
+│       ├── qrmvl_architecture.svg
+│       │   # High-level architecture diagram of QRMVL (witness, P2PQS, hybrid layers).
+│       │
+│       ├── witness_pqc_optin.svg
+│       │   # Diagram showing witness v1/v2/v3 PQC opt-in logic.
+│       │
+│       ├── hybrid_architecture.svg
+│       │   # Visualization of stateful + stateless hybrid model.
+│       │
+│       ├── lht_merkle_comparison.svg
+│       │   # Comparison between classic Merkle vs LHT (Linear Hash Tree).
+│       │
+│       └── p2pqs_tiers.svg
+│           # Diagram showing P2PQS-128/192/256 security tier structure.
+│
+├── SPECS/
+│   ├── witness_pqc_optin.md
+│   │   # Technical specification for Taproot witness-version PQC opt-in.
+│   │
+│   ├── p2pqs_adaptive_security.md
+│   │   # Design and rationale for adaptive PQC security tiers (128/192/256).
+│   │
+│   ├── hybrid_pqc_model.md
+│   │   # Hybrid signature design (stateful UTXO layer + stateless HD layer).
+│   │
+│   ├── lht_optimization.md
+│   │   # STARK-style Linear Hash Tree math, pseudocode, and performance model.
+│   │
+│   ├── softfork_compatibility.md
+│   │   # How QRMVL fits inside soft-fork rules without breaking consensus.
+│   │
+│   ├── comparison_existing_pqc.md
+│   │   # Comparison to SPHINCS+, LMS/HSS, ML-DSA, and hybrid alternatives.
+│   │
+│   ├── pqc_signature_range_limits.md
+│   │   # Signature-size ranges, block-space impact analysis, fee models.
+│   │
+│   └── aggregated_sphincs_trees.md
+│       # Additional exploration of aggregated SPHINCS+"/tree variants.
+│
+├── submission/
+│   ├── bitcoin-dev_final_email.txt
+│   │   # Final plain-text version for Bitcoin-dev mailing list submission.
+│   │
+│   └── summary_for_reviewers.txt
+│       # Short-form technical summary for reviewers who want a quick overview.
+│
+└── examples/
+    ├── lht_demo_pseudocode.py
+    │   # Example pseudocode for LHT parallel verification.
+    │
+    └── pqc_address_examples.txt
+        # Example scripts/address formats for P2PQS-128/192/256 use cases.
+
 ---
 ```
 ## 2. Expected Q&A (FAQ.md)
