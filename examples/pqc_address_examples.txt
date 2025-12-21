@@ -1,0 +1,52 @@
+PQC Address Examples for P2PQS-128 / 192 / 256
+----------------------------------------------
+#P2PQS 주소 형식, witness 구조, 실제 사용 예시
+
+1. P2PQS-Lite (NIST Level 1)
+----------------------------
+ScriptPubKey:
+    OP_1 <PQC_VERSION=2> <LMS_COMMITMENT_128>
+
+Witness Stack (v2):
+    0: <lms_index>
+    1: <lms_signature (short)>
+    2: <lht_path_data>
+
+Example bech32m address:
+    pqc1q9g7x4r9v3lms0u2k3xk0d9flk75d3...
+
+2. P2PQS-Standard (NIST Level 3)
+--------------------------------
+ScriptPubKey:
+    OP_1 <PQC_VERSION=3> <LMS_COMMITMENT_192>
+
+Witness Stack (v3):
+    0: <lms_index>
+    1: <lms_signature>
+    2: <sphincs_identity_layer>
+    3: <lht_path_data>
+
+Example address:
+    pqc1qypk3h2m4spqv03jx7s9y2nls8t0...
+
+3. P2PQS-High (NIST Level 5)
+----------------------------
+ScriptPubKey:
+    OP_1 <PQC_VERSION=3> <LMS_COMMITMENT_256>
+
+Witness Stack:
+    0: <lms_index>
+    1: <lms_signature_large>
+    2: <sphincs_highsec_layer>
+    3: <lht_path_data_large>
+
+Usage:
+- Cold storage
+- Institutional multisig
+- Vaults
+
+Compatibility:
+--------------
+• Fully soft-fork compatible  
+• No change to txid or digest algorithm  
+• Legacy nodes treat as ANYONECANSPEND but enforcement remains  
