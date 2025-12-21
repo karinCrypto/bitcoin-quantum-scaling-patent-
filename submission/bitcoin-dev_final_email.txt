@@ -1,0 +1,45 @@
+#Bitcoin-dev 메일링리스트 규정 준수한 버전 - 길이 짧고, 핵심만 정확히 전달하도록 구성함.
+
+Subject: Proposal: QRMVL – A Quantum-Resilient Modular Verification Layer for Bitcoin (Draft Specification)
+
+Hi all,
+
+I'd like to share a draft proposal for QRMVL (Quantum-Resilient Modular Verification Layer), a soft-fork–compatible design that introduces a modular path toward quantum-safe verification in Bitcoin.
+
+Motivation
+----------
+Quantum computers capable of attacking ECDSA/Schnorr remain a long-term threat, and current PQC proposals either increase witness size significantly or require structural changes to Script. QRMVL aims to provide a minimally-disruptive migration path while preserving Bitcoin’s validation and decentralization guarantees.
+
+Key ideas
+---------
+• Hybrid hash-based signatures (stateful LMS + stateless SPHINCS+)  
+• Linear Hash Tree (LHT) for parallelizable Merkle verification  
+• Deterministic UTXO-bound LMS index, avoiding state-reuse issues  
+• Fail-fast node pipeline reducing PQC DoS surface  
+• Tiered P2PQS design (Lite / Standard / High)  
+• No txid changes; backwards compatible via Witness v2/v3  
+
+Resources
+---------
+Full draft whitepaper (20 pages):  
+https://example.com/QRMVL_whitepaper.pdf
+
+Repository with examples and pseudocode:  
+https://github.com/example/QRMVL
+
+Request for feedback
+--------------------
+At this stage, I’m particularly looking for feedback on:
+
+• Soft-fork feasibility  
+• Script versioning and witness layout  
+• Mempool policy implications  
+• Risks around LMS index derivation  
+• Impact on IBD and CPU-bounded nodes  
+
+Any early comments or concerns would be greatly appreciated.
+
+Best regards,  
+Eunji (Karin) Lee  
+Independent researcher  
+Seoul, South Korea
