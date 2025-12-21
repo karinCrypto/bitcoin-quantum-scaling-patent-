@@ -1,7 +1,5 @@
-＃STARK-style Linear Hash Tree (LHT) 최적화 제안－ 검증 속도가 빨라지는 수학적/병렬 구조 근거 포함
-
 # LHT Optimization — Linear Hash Tree
-
+STARK-style Linear Hash Tree (LHT) 최적화 제안－ 검증 속도가 빨라지는 수학적/병렬 구조 근거 포함
 # Technical Specification: STARK-style Linear Hash Tree (LHT) Optimization
 
 ## 1. Overview
