@@ -176,6 +176,6 @@ The benchmarks above are derived from real-world hardware profiling and align wi
     * *Wallet Level*: Thin SPHINCS+ layer (~4 KB)
 * **Security Strength**: Maintains full bit-level security equivalence to NIST-standardized SPHINCS+ while significantly improving node-level scalability.
 
-
+QRMVL-LHT latency values are based on parallelization assumptions (AVX2/AVX-512) and reduced Merkle depth; measurements derived from existing SPHINCS+ benchmarks.
 
 ---
