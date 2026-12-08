@@ -1,6 +1,6 @@
 \documentclass[conference]{IEEEtran}
-\usepackage[utf8]{inputenc}
-\usepackage{amsmath,amssymb,amsthm}
+\usepackage{amsmath,amsthm}
+\usepackage{newtxtext,newtxmath}
 \usepackage{booktabs}
 \usepackage{algorithm}
 \usepackage{algpseudocode}
@@ -42,7 +42,7 @@ Bitcoin authorizes spends with Schnorr~\cite{bip340} and ECDSA signatures over s
 
 Hash-based signatures are attractive for the second step because their security rests only on properties of hash functions, which Bitcoin already relies on. The stateless standard SLH-DSA (FIPS~205~\cite{fips205}) needs no signer state, but its smallest parameter set produces 7,856-byte signatures. Stateful schemes, LMS~\cite{rfc8554} and XMSS~\cite{rfc8391}, are much smaller, but NIST approves them only where the signer can guarantee that no one-time key is ever used twice~\cite{sp800208}. Wallet software, with backups, crashes and fee bumping, is far from that environment.
 
-This paper asks whether Bitcoin's structure makes stateful signatures usable, and under which wallet rules. It is the second version of this work. The first draft (QRMVL v1, February 2026) argued that the UTXO model removes the state problem. That argument was wrong; Section~\ref{sec:pitfall} explains why and Appendix~\ref{app:errata} lists the corrected figures.
+This paper asks whether Bitcoin's structure makes stateful signatures usable, and under which wallet rules. It is the second version of this work. The first draft (QRMVL v1, February 2026) argued that the UTXO model removes the state problem. That argument was wrong; Section~\ref{sec:pitfall} explains why and the Appendix lists the corrected figures.
 
 \paragraph*{Contributions}
 \begin{enumerate}
@@ -155,12 +155,12 @@ For key index $j$ the wallet derives an LMS seed and identifier $I$ and an SLH-D
 
 \subsection{Wallet state discipline}
 The wallet keeps one durable counter $\mathit{next}_j$ and one flag $\mathit{lms\_ok}_j$ per key index $j$. Each input is signed separately; a transaction with two inputs locked to the same key uses two leaves.
-\begin{description}
-\item[S1 Reserve, then sign.] Before computing an LM-OTS signature with leaf $q=\mathit{next}_j$, durably write $\mathit{next}_j\gets q+1$. A crash after the write wastes a leaf but never reuses one.
-\item[S2 Never re-sign.] Store every produced witness, indexed by (transaction without witnesses, input index), and rebroadcast it byte for byte. Signing again counts as a new signature and consumes a new leaf.
-\item[S3 One leaf per signature.] Every RBF replacement or other re-spend involving the output consumes a new leaf. When no leaf remains, spend through leaf $F$ and send change to a fresh key.
-\item[S4 Restore conservatively.] After \emph{any} restore, from a seed or from an older wallet-file backup, determine for each derivation chain the highest index $i^*$ with $k$-confirmed history. Set $\mathit{lms\_ok}_j\gets\mathsf{false}$ for every $j\le i^*+G$ of that chain, spend those outputs only through leaf $F$, and hand out new keys from index $i^*+G+1$.
-\end{description}
+\begin{itemize}
+\item[S1] \textbf{Reserve, then sign.} Before computing an LM-OTS signature with leaf $q=\mathit{next}_j$, durably write $\mathit{next}_j\gets q+1$. A crash after the write wastes a leaf but never reuses one.
+\item[S2] \textbf{Never re-sign.} Store every produced witness, indexed by (transaction without witnesses, input index), and rebroadcast it byte for byte. Signing again counts as a new signature and consumes a new leaf.
+\item[S3] \textbf{One leaf per signature.} Every RBF replacement or other re-spend involving the output consumes a new leaf. When no leaf remains, spend through leaf $F$ and send change to a fresh key.
+\item[S4] \textbf{Restore conservatively.} After \emph{any} restore, from a seed or from an older wallet-file backup, determine for each derivation chain the highest index $i^*$ with $k$-confirmed history. Set $\mathit{lms\_ok}_j\gets\mathsf{false}$ for every $j\le i^*+G$ of that chain, spend those outputs only through leaf $F$, and hand out new keys from index $i^*+G+1$.
+\end{itemize}
 Algorithm~\ref{alg:spend} summarizes signing one input. Rule S4 costs one SLH-DSA signature per restored output, a price paid only after a restore.
 
 \begin{algorithm}[t]
@@ -241,6 +241,7 @@ SLH-DSA-SHA2-256s & 29,792 & 64 & $2^{64}$ & 4,460 & -- & 8,348 & analytical\\
 \centering
 \caption{Cost of one input (P2MR script-path spend, two-leaf tree). Fees at an illustrative 10 sat/vB. Last column uses the upper bounds of Table~\ref{tab:sizes}.}\label{tab:weight}
 \small
+\setlength{\tabcolsep}{4pt}
 \begin{tabular}{lrrrrrrr}
 \toprule
 Spend path & Witness (B) & Weight (WU) & vsize (vB) & Fee (sat) & $\times$ Schnorr & Inputs/block & Calls / witness B\\

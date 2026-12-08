@@ -27,7 +27,7 @@ All figures come from [`analysis/qrmvl_numbers.py`](analysis/qrmvl_numbers.py); 
 ## Repository
 
 ```
-paper/qrmvl_v2.tex                  v2 paper (IEEEtran LaTeX)
+paper/qrmvl_v2.tex, .pdf            v2 paper (IEEEtran LaTeX source and compiled PDF)
 SPECS/01-output-and-parameters.md   output structure, opcodes, parameter tiers
 SPECS/02-wallet-state-discipline.md wallet rules S1–S4 and assumptions
 analysis/lms_ref.py                 reference LMS / LM-OTS (RFC 8554, SP 800-208)
@@ -47,7 +47,7 @@ python -m unittest analysis/test_lms_ref.py analysis/test_numbers.py   # ~3 s
 python analysis/qrmvl_numbers.py > analysis/results.md   # ~20 s, deterministic
 ```
 
-To build the paper, compile `paper/qrmvl_v2.tex` with pdfLaTeX (e.g. on Overleaf); it uses the standard IEEEtran class.
+The compiled paper is [`paper/qrmvl_v2.pdf`](paper/qrmvl_v2.pdf). To rebuild it, compile `paper/qrmvl_v2.tex` with Tectonic (`tectonic -X compile paper/qrmvl_v2.tex`) or on Overleaf; it uses the IEEEtran class and the newtx fonts.
 
 ## Status
 
