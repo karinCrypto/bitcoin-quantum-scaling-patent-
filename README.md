@@ -9,7 +9,7 @@ QRMVL studies how Bitcoin could use **stateful** hash-based signatures (LMS), wh
 
 ## In one paragraph
 
-Each output commits to a two-leaf script tree: a small LMS tree (32 one-time keys) for ordinary spends, and an SLH-DSA leaf as a stateless fallback. Four wallet rules (reserve before signing, never re-sign, a fresh leaf for every signature, stateless-only after any restore from backup) ensure no one-time key ever signs two messages. Under stated assumptions, output unforgeability then reduces to the security of LMS, SLH-DSA and the collision resistance of SHA-256. With the default parameters a post-quantum input costs **408 vB**, about **5× less than an SLH-DSA-128s input** (2,023 vB) and 7.1× a Schnorr input today.
+Each output commits to a two-leaf script tree: a small LMS tree (32 one-time keys) for ordinary spends, and an SLH-DSA leaf as a stateless fallback. Four wallet rules (reserve before signing, never re-sign, a fresh one-time key for every signature, stateless-only after any restore from backup) ensure that no one-time key ever signs two digests. The first two follow the state-reservation guidance of McGrew et al. (2016) and RFC 10033. Under stated assumptions, output unforgeability then reduces to the security of LMS, SLH-DSA and the collision resistance of SHA-256. With the default parameters a post-quantum input costs **408 vB**, about **5× less than an SLH-DSA-128s input** (2,023 vB) and 7.1× a Schnorr input today.
 
 ## Key numbers
 
@@ -59,7 +59,7 @@ The compiled paper is [`paper/qrmvl_v2.pdf`](paper/qrmvl_v2.pdf). To rebuild it,
 
 - BIP 360 — Pay-to-Merkle-Root (P2MR), an output type without a key-path spend.
 - M. Kudinov, J. Nick, *Hash-based Signature Schemes for Bitcoin*, IACR ePrint 2025/2203.
-- RFC 8554 (LMS), NIST SP 800-208 (stateful HBS), FIPS 205 (SLH-DSA).
+- RFC 8554 (LMS), NIST SP 800-208 (stateful HBS), FIPS 205 (SLH-DSA), RFC 10033 (HBS state and backup management).
 
 ## License
 
