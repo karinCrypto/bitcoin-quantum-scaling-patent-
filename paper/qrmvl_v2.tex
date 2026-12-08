@@ -1,0 +1,316 @@
+\documentclass[conference]{IEEEtran}
+\usepackage{amsmath,amsthm}
+\usepackage{newtxtext,newtxmath}
+\usepackage{booktabs}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}{Lemma}
+\newtheorem{proposition}{Proposition}
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}
+\newtheorem{assumption}{Assumption}
+
+\newcommand{\Adv}{\mathsf{Adv}}
+\newcommand{\LMS}{\mathsf{LMS}}
+\newcommand{\SLH}{\mathsf{SLH}}
+
+\begin{document}
+
+\title{QRMVL: Bounded-State Hash-Based Signatures\\for Bitcoin with a Stateless Fallback}
+
+\author{\IEEEauthorblockN{Eunji (Karin) Lee}
+\IEEEauthorblockA{Trillion Volt, Seoul, South Korea\\
+karin.blockdev@gmail.com}}
+
+\maketitle
+
+\begin{abstract}
+Hash-based signatures rest on fewer assumptions than any other post-quantum signature family, which makes them a natural replacement for Bitcoin's Schnorr signatures, but the standardized stateless scheme SLH-DSA produces signatures of 7,856 bytes or more. Stateful LMS signatures with small trees are 3--10$\times$ smaller, at the price that a one-time key used twice is compromised. We ask whether Bitcoin wallets can use stateful signatures safely. We first show that a natural idea, deriving the one-time key index from the spent outpoint, is insecure: a fee replacement (RBF) re-signs the same outpoint, and indices collide by the birthday bound. We compute the exact success probability of a forgery after one such reuse and find that its median cost falls to between $2^{27}$ and $2^{61}$ hash evaluations, depending on parameters. We then present QRMVL, in which every output commits to a two-leaf script tree: a small LMS tree (32 one-time keys) for ordinary spends and an SLH-DSA leaf as a stateless fallback. A four-rule wallet state discipline (reserve before signing, never re-sign, a fresh one-time key per signature, stateless-only after any restore from backup) guarantees, under explicit assumptions, that no one-time key signs two digests, and we reduce output unforgeability to the EUF-CMA security of LMS and SLH-DSA and the collision resistance of the tagged hash. With LMS-SHA256/192-H5-W4 an input costs 408 vB, about 5$\times$ less than an SLH-DSA-SHA2-128s input, at an upper-bound validation cost per witness byte comparable to SLH-DSA. Every number is reproduced by a public script and a reference implementation that matches the RFC~8554 test vectors.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Bitcoin, post-quantum cryptography, hash-based signatures, LMS, SLH-DSA, state management
+\end{IEEEkeywords}
+
+\section{Introduction}
+
+Bitcoin~\cite{nakamoto} authorizes spends with Schnorr~\cite{bip340} and ECDSA signatures over secp256k1. A cryptographically relevant quantum computer running Shor's algorithm~\cite{shor} would recover private keys from public keys, which Bitcoin reveals in many output types and in every spend~\cite{aggarwal}. Grover's algorithm also affects proof-of-work mining~\cite{nakamoto}, but only by a quadratic factor, and Aggarwal et al.~\cite{aggarwal} find that effect limited; mining is outside the scope of this paper. Current proposals separate two steps: an output type without the quantum-vulnerable key path, Pay-to-Merkle-Root (P2MR, BIP~360~\cite{bip360}), and post-quantum signature opcodes to be specified later.
+
+Hash-based signatures are attractive for the second step because their security rests only on properties of hash functions, which Bitcoin already relies on. The stateless standard SLH-DSA (FIPS~205~\cite{fips205}) needs no signer state, but its smallest parameter set produces 7,856-byte signatures. Stateful schemes, LMS~\cite{rfc8554} and XMSS~\cite{rfc8391}, are much smaller, but NIST approves them only where the signer can guarantee that no one-time key is ever used twice~\cite{sp800208}. Wallet software, with backups, crashes and fee bumping, is far from that environment.
+
+This paper asks whether Bitcoin's structure makes stateful signatures usable, and under which wallet rules. It is the second version of this work and keeps the project name QRMVL from the first. The first draft (QRMVL v1, February 2026) argued that the UTXO model removes the state problem. That argument was wrong; Section~\ref{sec:pitfall} explains why and the Appendix lists the corrected figures.
+
+\paragraph*{Contributions}
+\begin{enumerate}
+\item \textbf{A pitfall, quantified.} Deriving the one-time index from the spent outpoint forces index reuse under RBF and collides by the birthday bound. We compute the exact collision probability and, by dynamic programming, the exact cost of a forgery after one reuse (Section~\ref{sec:pitfall}).
+\item \textbf{A design.} QRMVL commits each output to an LMS tree with only $2^5$ one-time keys and an SLH-DSA fallback leaf, together with a four-rule wallet state discipline that covers crashes, RBF and restoring from backups (Section~\ref{sec:design}).
+\item \textbf{A security argument.} We show that the discipline uses every one-time key for at most one digest and sketch a reduction of output unforgeability to standard assumptions (Section~\ref{sec:security}).
+\item \textbf{A reproducible evaluation.} Signature sizes, transaction weight, block capacity and verification hash counts for seven parameter sets, measured with a reference implementation that reproduces the RFC~8554 test vectors (Section~\ref{sec:eval}).
+\end{enumerate}
+
+\section{Background}
+
+\subsection{Bitcoin spending}
+A transaction input names an outpoint (txid, output index) and carries a witness. Weight is $4\times$ non-witness bytes plus witness bytes, a block holds at most $4\cdot10^6$ weight units (WU), and fees are paid per virtual byte (vB $=$ WU$/4$)~\cite{bip141}. Taproot outputs commit to a Merkle tree of scripts; a script-path spend reveals the script and a control block proving membership~\cite{bip341,bip342}. P2MR keeps this script tree but removes the key path, so its control block shrinks to $1+32m$ bytes for a leaf at depth $m$~\cite{bip360}. Tapscript limits every initial stack element to 520 bytes by consensus, and Bitcoin Core's relay policy limits it further, to 80 bytes. Every signature covers a transaction digest (the sighash) that commits to the spent outputs and the executed leaf. A sender can replace an unconfirmed transaction by a conflicting one, spending at least one of the same outpoints, that pays a higher fee (RBF)~\cite{bip125}; Bitcoin Core accepts such replacements without opt-in signalling since version 28.0~\cite{core28}. The replaced transaction remains known to anyone who observed the mempool.
+
+\subsection{LMS and LM-OTS}
+LM-OTS~\cite{rfc8554} is a Winternitz one-time signature. A key consists of $p$ hash chains of length $2^w-1$. To sign, the signer picks a random $n$-byte value $C$, computes $Q=H(I\,\|\,q\,\|\,\texttt{D\_MESG}\,\|\,C\,\|\,M)$, splits $Q$ and a checksum into $p$ base-$2^w$ digits $a_i$ and reveals the $a_i$-th element of chain $i$. A verifier completes every chain and hashes the ends. An LMS key is a Merkle tree of height $h$ over $2^h$ LM-OTS public keys; the $q$-th signature uses the $q$-th LM-OTS key and includes its authentication path. We call $(I,q)$, the $q$-th LM-OTS key of the LMS key with identifier $I$, a \emph{one-time key}, and reserve the word \emph{leaf} for leaves of a script tree. Because $C$ is random, signing the \emph{same} message twice with one one-time key yields two different digests, which is as dangerous as signing two different messages. NIST SP~800-208~\cite{sp800208} adds SHA-256/192 parameter sets ($n=24$) and restricts stateful signatures to settings with reliable state management. McGrew et al.~\cite{statemgmt} classify the ways state synchronization fails and propose reserving state before signing; RFC~10033~\cite{rfc10033} turns this into operational guidance for state and backup management. Security proofs exist in the random-oracle model~\cite{katz,fluhrer} and in the quantum random-oracle model~\cite{eaton}.
+
+\subsection{SLH-DSA}
+SLH-DSA (formerly SPHINCS+)~\cite{fips205,sphincsplus} is a stateless hash-based signature built from a hypertree of WOTS+ and Merkle trees with a FORS few-time scheme at the bottom. Its parameter sets are rated for up to $2^{64}$ signatures per key. Kudinov and Nick~\cite{kudinov} study SPHINCS+ variants with fewer permitted signatures and smaller signatures for Bitcoin; QRMVL can use any such variant as its fallback leaf.
+
+\section{Threat model}\label{sec:threat}
+
+The adversary is quantum-capable. It sees every block and every transaction relayed on the network, including replaced and evicted ones, and may delay or drop relayed transactions. It can make the wallet sign transactions of its choice (modelling payments the user is induced to make) and can trigger crashes and restorations of the wallet. It cannot read wallet storage. Its goal is to spend an output it does not own.
+
+\begin{assumption}[Durable storage]\label{as:storage}
+Wallet storage provides atomic, durable writes: after a write returns, its value survives crashes until the device is lost.
+\end{assumption}
+\begin{assumption}[Single signer]\label{as:single}
+Each LMS key is held by one signing device; no other device or copy of the wallet uses its LMS leaf.
+\end{assumption}
+\begin{assumption}[Gap limit]\label{as:gap}
+For each derivation chain (account and receive/change chain), keys are handed out in index order and never more than $G$ beyond the highest index of that chain with $k$-confirmed on-chain history, as in the BIP~44 recovery convention~\cite{bip44}.
+\end{assumption}
+\begin{assumption}[Bounded reorganization]\label{as:reorg}
+No chain reorganization is deeper than $k$ blocks.
+\end{assumption}
+\begin{assumption}[Complete history at restore]\label{as:view}
+When restoring, the wallet learns the complete $k$-confirmed history of its keys, e.g.\ from its own full node or by cross-checking several independent servers.
+\end{assumption}
+
+Assumptions~\ref{as:gap} and~\ref{as:view} deserve emphasis. Gap limits are a recovery convention, not a rule wallets enforce; merchants and exchanges often hand out addresses beyond $G$. A light client that trusts one server can be shown an incomplete history. A wallet that cannot meet these assumptions must not use rule S4 below as written; the simplest safe alternative is to disable leaf $L$ (defined in Section~\ref{sec:design}) for every key derived before the restore.
+
+\section{Pitfall: outpoint-derived indices}\label{sec:pitfall}
+
+The v1 draft bound the one-time key index to the spent outpoint:
+\begin{equation}\label{eq:naive}
+q = H(\text{txid}\,\|\,\text{vout}\,\|\,\dots) \bmod 2^h .
+\end{equation}
+The intuition was that an outpoint can be spent only once, so the one-time key is used only once. Two facts break this.
+
+\begin{proposition}[RBF forces reuse]\label{prop:rbf}
+If a wallet that uses \eqref{eq:naive} replaces an unconfirmed transaction, it signs two different digests with the same LM-OTS key.
+\end{proposition}
+\begin{proof}
+The replacement spends at least one outpoint of the original, and the input spending that outpoint gets the same $q$ from \eqref{eq:naive}. The replacement pays a different fee, so its sighash differs. Even re-signing an unchanged transaction uses a fresh $C$ and therefore a different digest $Q$.
+\end{proof}
+
+\begin{proposition}[Collisions]\label{prop:collide}
+Let $N$ UTXOs be locked to one LMS key. Under \eqref{eq:naive}, with $H$ modelled as a random oracle, the probability that two of them share a one-time key is $1-\prod_{i=0}^{N-1}(1-i/2^h)$.
+\end{proposition}
+This is the ordinary birthday bound; the per-pair probability is $2^{-h}$ (v1 stated $2^{h}/2^{256}$, which is incorrect). Table~\ref{tab:collide} evaluates it. Exchanges and merchants routinely hold thousands of UTXOs on one key.
+
+\begin{table}[t]
+\centering
+\caption{Probability that two of $N$ UTXOs on one key share a one-time key under the outpoint-derived index}\label{tab:collide}
+\begin{tabular}{rcccc}
+\toprule
+$N$ & $h=10$ & $h=15$ & $h=20$ & $h=25$\\
+\midrule
+10 & 0.043 & 0.0014 & $4.3\cdot10^{-5}$ & $1.3\cdot10^{-6}$\\
+100 & 0.993 & 0.14 & 0.0047 & $1.5\cdot10^{-4}$\\
+1{,}000 & 1 & 1 & 0.379 & 0.0148\\
+10{,}000 & 1 & 1 & 1 & 0.775\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph*{Cost of a forgery after one reuse}
+Given LM-OTS signatures on digests with digits $a$ and $a'$ under the same key, the adversary knows the chain value at position $m_i=\min(a_i,a'_i)$ in every chain and can sign any digest whose digits $b_i$ (checksum digits included) satisfy $b_i\ge m_i$. It searches for such a digest by trying fresh randomizers $C$ for a transaction that pays itself; each try costs one hash. We compute the success probability per try exactly, by dynamic programming over the checksum value, for 200 random pairs $(a,a')$ per parameter set. The repository's tests check the dynamic program against exhaustive enumeration of all digests on reduced parameters ($n=2$ bytes, $w\in\{2,4,8\}$). Table~\ref{tab:forge} reports the expected number of tries. Grover search would roughly halve the exponents. A single reuse therefore lowers the cost of forgery from at least $2^{128}$ to a median between about $2^{27}$ (seconds on a laptop) and $2^{61}$ (a large but feasible computation).
+
+\begin{table}[t]
+\centering
+\caption{Expected tries ($\log_2$) to forge after one reuse of a one-time key (200 random pairs each)}\label{tab:forge}
+\begin{tabular}{lccc}
+\toprule
+LM-OTS & median & 10th pct. & 90th pct.\\
+\midrule
+SHA256/192, W4 & 47.7 & 38.7 & 56.1\\
+SHA256/192, W8 & 27.5 & 21.6 & 35.2\\
+SHA256, W4 & 60.7 & 36.7 & 74.3\\
+SHA256, W8 & 37.5 & 28.4 & 45.7\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The lesson is that the one-time property must be enforced by the \emph{signer's} state, not inferred from the ledger. The ledger records only what was confirmed; the adversary also sees what was broadcast and replaced.
+
+\section{The QRMVL design}\label{sec:design}
+
+\subsection{Output structure}
+A QRMVL output is a P2MR output~\cite{bip360} whose script tree has two leaves:
+\begin{align*}
+L &: \langle pk_{\LMS}\rangle\ \texttt{OP\_CHECKSIG\_LMS}\\
+F &: \langle pk_{\SLH}\rangle\ \texttt{OP\_CHECKSIG\_SLH}
+\end{align*}
+The opcode names are placeholders. Following BIP~342, they can be introduced by redefining \texttt{OP\_SUCCESS}$x$ opcodes or under a new leaf version. Either way this is a soft fork: it adds consensus rules that upgraded nodes enforce, while non-upgraded nodes accept such spends without checking them. The fork must also exempt these signatures from the 520-byte limit on initial stack elements. Today that limit is not checked for scripts containing an \texttt{OP\_SUCCESS}$x$ opcode, but it would apply once the opcode is given a meaning. Relay policy must likewise admit the larger stack elements. Both opcodes verify a signature over the BIP~341 sighash extended with the leaf hash; we require the default sighash type (all inputs and outputs committed), since weaker types let a signature authorize transactions the signer did not see. An output that keeps a Taproot key path is not quantum-safe, even with an unspendable (``NUMS'') internal key, since Shor's algorithm recovers a discrete logarithm for any point.
+
+\subsection{Keys}
+For key index $j$ the wallet derives an LMS seed and identifier $I$ and an SLH-DSA key pair from the wallet seed with a domain-separated hash-based key derivation function. The LMS tree has height $h=5$, so each key supports 32 LMS signatures. Small trees keep signatures short (the authentication path is $5n$ bytes) and key generation cheap.
+
+\subsection{Wallet state discipline}
+The wallet keeps one durable counter $\mathit{next}_j$ and one flag $\mathit{lms\_ok}_j$ per key index $j$. Each input is signed separately; a transaction with two inputs locked to the same key uses two one-time keys.
+\begin{itemize}
+\item[S1] \textbf{Reserve, then sign.} Before computing an LM-OTS signature with one-time key $q=\mathit{next}_j$, durably write $\mathit{next}_j\gets q+1$. A crash after the write wastes a one-time key but never reuses one. This is the reservation approach of~\cite{statemgmt,rfc10033}.
+\item[S2] \textbf{Never re-sign.} Store every produced witness, indexed by (transaction without witnesses, input index), and rebroadcast it byte for byte. Signing again counts as a new signature and consumes a new one-time key.
+\item[S3] \textbf{One one-time key per signature.} Every RBF replacement or other re-spend involving the output consumes a new one-time key. When none remains, spend through leaf $F$ and send change to a fresh key.
+\item[S4] \textbf{Restore conservatively.} After \emph{any} restore, from a seed or from an older wallet-file backup, determine for each derivation chain the highest index $i^*$ with $k$-confirmed history. Set $\mathit{lms\_ok}_j\gets\mathsf{false}$ for every $j\le i^*+G$ of that chain, spend those outputs only through leaf $F$, and hand out new keys from index $i^*+G+1$.
+\end{itemize}
+Algorithm~\ref{alg:spend} summarizes signing one input. Rule S4 costs one SLH-DSA signature per restored output, a price paid only after a restore.
+
+\begin{algorithm}[t]
+\caption{Signing input $\iota$ of $tx$, locked to key index $j$}\label{alg:spend}
+\begin{algorithmic}[1]
+\If{a witness for $(tx,\iota)$ is stored} \Return it \Comment{S2}
+\EndIf
+\If{$\mathit{lms\_ok}_j \wedge \mathit{next}_j < 2^h$}
+  \State $q\gets\mathit{next}_j$; \textsc{DurableWrite}($\mathit{next}_j\gets q+1$) \Comment{S1}
+  \State $\sigma\gets \LMS.\textsc{Sign}(sk_j, q, \textsc{Sighash}(tx,\iota,L))$
+  \State $w\gets(\sigma, L, \textsc{Control}(L))$
+\Else
+  \State $\sigma\gets \SLH.\textsc{Sign}(sk'_j, \textsc{Sighash}(tx,\iota,F))$
+  \State $w\gets(\sigma, F, \textsc{Control}(F))$
+\EndIf
+\State store $w$ for $(tx,\iota)$; \Return $w$
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Node policy}
+As defence in depth, a node can refuse to relay a transaction that uses a one-time key $(I,q)$ which it has already seen in its mempool with a different digest. This catches faulty wallets early but is not a security mechanism: an adversary who already observed both signatures can forge regardless. A consensus rule that permanently rejects reused $(I,q)$ pairs would close more cases but makes validation state grow with every LMS spend; we leave its evaluation to future work.
+
+\subsection{Parameter choice}
+Table~\ref{tab:sizes} lists the candidate parameter sets. We recommend \textbf{LMS-SHA256/192-H5-W4} as the default: 1,380-byte signatures, at most 758 hash calls to verify, and an upper bound on validation cost per witness byte (0.52 calls/B) close to that of SLH-DSA-SHA2-128s (0.48 calls/B), so it needs no validation budget beyond what SLH-DSA itself would need. The W8 variants are 43--45\% smaller but cost up to 7.4 hash calls per witness byte, about 14 times denser; even a signer limited to $2^{40}$ grinding attempts reaches 5,618 calls for a 780-byte signature. They would require a per-input validation budget similar to the signature-operation budget of BIP~342. The fallback leaf uses SLH-DSA-SHA2-128s or a Bitcoin-specific variant~\cite{kudinov}.
+
+\section{Security analysis}\label{sec:security}
+
+\begin{definition}[Output unforgeability]
+The challenger creates a wallet and an output for key index $j$ and gives the output to adversary $\mathcal{A}$. $\mathcal{A}$ may (i) ask the wallet to sign any transaction spending the output (with the default sighash type), receiving the witness; (ii) crash the wallet at any point; (iii) trigger a restore from a seed or an older backup, with a chain view satisfying Assumptions~\ref{as:gap}--\ref{as:view}. $\mathcal{A}$ wins if it outputs a witness that satisfies the output's script for a sighash the wallet never signed. $\Adv^{\mathrm{ouf}}(\mathcal{A})$ is its winning probability.
+\end{definition}
+
+\begin{lemma}[One digest per one-time key]\label{lem:once}
+Under Assumptions~\ref{as:storage}--\ref{as:view} and rules S1--S4, the wallet never releases two LM-OTS signatures with the same one-time key on different digests.
+\end{lemma}
+\begin{proof}
+Consider one key index $j$. \emph{Between restores:} by S1 and Assumption~\ref{as:storage}, $\mathit{next}_j$ is durably greater than $q$ before a signature with one-time key $q$ exists, so after any crash key $q$ is never selected again. By Assumption~\ref{as:single} no other device signs with this key. S2 ensures that a stored witness is never recomputed, and S3 gives every new signing operation a new one-time key, including several inputs of one transaction. Hence each one-time key is used for at most one signing operation, i.e.\ one digest. \emph{Across a restore:} let $i^*$ be as in S4 for $j$'s chain. By Assumption~\ref{as:gap}, every index of that chain handed out before the restore was at most $G$ beyond an index with $k$-confirmed history at that time; by Assumption~\ref{as:reorg} that history is still $k$-confirmed, and by Assumption~\ref{as:view} the restoring wallet sees it. So every previously handed-out index is at most $i^*+G$, S4 disables leaf $L$ for it, and keys above $i^*+G$ were never handed out and never signed. Restoring an older file backup is covered because S4 ignores the restored counters. Induction over restores completes the proof.
+\end{proof}
+
+\begin{theorem}\label{thm:main}
+For every adversary $\mathcal{A}$ against output unforgeability there are adversaries $\mathcal{B}_1,\mathcal{B}_2,\mathcal{B}_3$ with about the same running time such that
+\[
+\Adv^{\mathrm{ouf}}(\mathcal{A}) \le \Adv^{\mathrm{euf\text{-}cma}}_{\LMS}(\mathcal{B}_1)+\Adv^{\mathrm{euf\text{-}cma}}_{\SLH}(\mathcal{B}_2)+\Adv^{\mathrm{cr}}_{H}(\mathcal{B}_3),
+\]
+where $H$ is the tagged SHA-256 used for leaves, branches and sighashes.
+\end{theorem}
+\begin{proof}[Proof sketch]
+A winning witness reveals a script $S$ and a control block whose Merkle path hashes $S$ to the output's root. If $S\notin\{L,F\}$, the path and the honest tree hash different inputs to the same root, so some node yields a collision for $H$; $\mathcal{B}_3$ outputs it. If $S=L$, $\mathcal{B}_1$ receives $pk_{\LMS}$ from its EUF-CMA challenger, generates all other keys itself and simulates the wallet. Whenever the wallet would sign with one-time key $q$, $\mathcal{B}_1$ queries its own signing oracle, first querying dummy messages for any one-time keys that S1 wasted, so that oracle and wallet key indices agree. Lemma~\ref{lem:once} guarantees that the simulated wallet never needs a one-time key twice, which is the setting in which the LMS oracle is defined. The winning witness contains a valid LMS signature on a sighash that $\mathcal{B}_1$ never queried, which is an LMS forgery. The case $S=F$ is identical with SLH-DSA and $\mathcal{B}_2$. A transaction that differs from every signed transaction but shares a sighash with one of them yields a collision for $H$, again covered by $\mathcal{B}_3$.
+\end{proof}
+
+The reduction treats $H$ as a collision-resistant function. The bounds for $\LMS$ hold in the random-oracle model~\cite{katz,fluhrer} and the quantum random-oracle model~\cite{eaton}, and those for SLH-DSA are discussed in~\cite{sphincsplus}, so the combined statement holds in those models. We give no new proof for the primitives themselves, and the argument above is a sketch rather than a fully formal game-based proof.
+
+\paragraph*{What the analysis does not cover} Copying a wallet to a second device that also signs violates Assumption~\ref{as:single}. Wallets that hand out addresses beyond the gap limit, or restore from a single untrusted server, violate Assumptions~\ref{as:gap} or~\ref{as:view} and must disable leaf $L$ for all pre-restore keys instead. Hardware wallets need monotonic counter storage. Quantum attacks on outputs that still use elliptic-curve keys are outside the scope of this design.
+
+\section{Evaluation}\label{sec:eval}
+
+\paragraph*{Method} All figures come from \texttt{analysis/qrmvl\_numbers.py} in the accompanying repository, which uses a fixed random seed and reproduces its output byte for byte. LMS sizes and verification hash counts are measured over 300 signatures per parameter set with a reference implementation (\texttt{analysis/lms\_ref.py}). Its key generation and verification reproduce Test Case~2 of RFC~8554 (SHA-256, $n=32$); the $n=24$ parameter sets are checked by sign/verify round trips only. We count hash-function calls rather than wall-clock time, which makes the comparison hardware-independent. For LMS we give the mean, the cost a signer reaches with probability at least $2^{-40}$ per randomizer (``grindable''), and the maximum over all digests (``upper bound''), which no signer can reach in practice. SLH-DSA sizes follow the FIPS~205 formula (checked against the published sizes); its hash counts are analytical, with an upper bound that assumes every WOTS+ layer at its maximum. Transaction weights use BIP~141 serialization: a 41-byte non-witness input part, a witness of three items, and a 33-byte P2MR control block (a P2TR script-path spend would add 32 bytes, i.e.\ 8~vB).
+
+\begin{table*}[t]
+\centering
+\caption{Signature sizes and verification cost (hash-function calls)}\label{tab:sizes}
+\small
+\begin{tabular}{lrrrrrrl}
+\toprule
+Scheme & Sig.\ (B) & PK (B) & Sigs/key & Mean & Grindable ($2^{-40}$) & Upper bound & Source\\
+\midrule
+LMS-SHA256/192-H5-W8 & 780 & 48 & 32 & 3,419 & 5,618 & 6,383 & measured\\
+\textbf{LMS-SHA256/192-H5-W4} & \textbf{1,380} & 48 & 32 & \textbf{398} & \textbf{608} & \textbf{758} & measured\\
+LMS-SHA256-H5-W8 & 1,292 & 56 & 32 & 4,414 & 7,148 & 8,423 & measured\\
+LMS-SHA256-H5-W4 & 2,348 & 56 & 32 & 511 & 758 & 998 & measured\\
+SLH-DSA-SHA2-128s & 7,856 & 32 & $2^{64}$ & 2,126 & -- & 3,831 & analytical\\
+SLH-DSA-SHA2-192s & 16,224 & 48 & $2^{64}$ & 3,069 & -- & 5,591 & analytical\\
+SLH-DSA-SHA2-256s & 29,792 & 64 & $2^{64}$ & 4,460 & -- & 8,348 & analytical\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{table*}[t]
+\centering
+\caption{Cost of one input (P2MR script-path spend, two-leaf tree). Fees at an illustrative 10 sat/vB. Last column uses the upper bounds of Table~\ref{tab:sizes}.}\label{tab:weight}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrrrrrrr}
+\toprule
+Spend path & Witness (B) & Weight (WU) & vsize (vB) & Fee (sat) & $\times$ Schnorr & Inputs/block & Calls / witness B\\
+\midrule
+Schnorr key path (today) & 66 & 230 & 57.5 & 575 & 1.0 & 17,391 & --\\
+LMS-SHA256/192-H5-W8 & 869 & 1,033 & 258.3 & 2,582 & 4.5 & 3,872 & 7.35\\
+\textbf{LMS-SHA256/192-H5-W4} & \textbf{1,469} & \textbf{1,633} & \textbf{408.3} & \textbf{4,082} & \textbf{7.1} & \textbf{2,449} & \textbf{0.52}\\
+LMS-SHA256-H5-W8 & 1,389 & 1,553 & 388.3 & 3,882 & 6.8 & 2,575 & 6.06\\
+LMS-SHA256-H5-W4 & 2,445 & 2,609 & 652.3 & 6,522 & 11.3 & 1,533 & 0.41\\
+SLH-DSA-SHA2-128s & 7,929 & 8,093 & 2,023.3 & 20,232 & 35.2 & 494 & 0.48\\
+SLH-DSA-SHA2-192s & 16,313 & 16,477 & 4,119.3 & 41,192 & 71.6 & 242 & 0.34\\
+SLH-DSA-SHA2-256s & 29,897 & 30,061 & 7,515.3 & 75,152 & 130.7 & 133 & 0.28\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\paragraph*{Size and fees} Table~\ref{tab:weight} shows that the recommended LMS leaf makes a post-quantum input about 5$\times$ cheaper than an SLH-DSA-SHA2-128s input (408 vs.\ 2,023 vB) and lets about 2,450 such inputs fit in a block instead of 494. It is still 7.1$\times$ the cost of today's Schnorr key-path input; no hash-based design we know of closes that gap, and smaller stateless variants~\cite{kudinov} narrow it from the other side.
+
+\paragraph*{Validation} Using upper bounds for both, a block filled with recommended LMS inputs needs at most $2{,}449\times758\approx1.9$ million hash calls, the same as a block of SLH-DSA-SHA2-128s inputs ($494\times3{,}831\approx1.9$ million). The 26 to 67 chains of an LM-OTS signature (depending on parameters) are independent, so they map directly onto multi-buffer SHA-256 implementations; this is standard engineering and we claim no speedup from it. The Merkle path ($h=5$) accounts for six of roughly 400 hash calls, so restructuring the Merkle verification, as proposed in v1, cannot materially change verification time.
+
+\paragraph*{State budget} 32 signatures per key cover the original spend and up to 31 further signatures (replacements, or other UTXOs received on the same address). A wallet that uses a fresh address per receipt rarely needs more than a handful; the fallback leaf handles the rest.
+
+\section{Deployment and limitations}
+QRMVL needs (i) the P2MR output type of BIP~360, (ii) a soft fork defining LMS and SLH-DSA verification opcodes and lifting the 520-byte stack-element limit for their signatures, (iii) a relay-policy change admitting those elements, and (iv) wallet support for rules S1--S4. Until a soft fork activates, nothing in this paper is enforceable on Bitcoin. Our evaluation counts hash calls and transaction weight; it does not include an implementation in Bitcoin Core or wall-clock measurements on node hardware. The reference implementation is not constant-time and is not meant for real funds. The economics of witness pricing for post-quantum inputs are outside our scope. Finally, the security of the LMS leaf rests on wallet behaviour (Assumptions~\ref{as:storage}--\ref{as:view}); wallets that cannot meet them should use only the fallback leaf.
+
+\section{Related work}
+Aggarwal et al.~\cite{aggarwal} analyse quantum attacks on Bitcoin. BIP~360~\cite{bip360} defines P2MR, an output type without a key path, and leaves post-quantum signature opcodes to later proposals, which is the setting we assume. Kudinov and Nick~\cite{kudinov} survey hash-based signatures for Bitcoin and propose SPHINCS+ parameters for a bounded number of signatures; their schemes are stateless and complement our stateful leaf. McGrew et al.~\cite{statemgmt}, NIST SP~800-208~\cite{sp800208} and RFC~10033~\cite{rfc10033} treat state management for general signers; rules S1 and S2 follow their reservation and no-re-sign guidance, and S4 adapts their backup advice to wallets whose history can be recovered from a public ledger. Our contribution on this side is the analysis of what Bitcoin's transaction semantics (RBF, multiple inputs, seed-based recovery) demand of that guidance.
+
+\section{Conclusion}
+The UTXO model does not by itself make stateful hash-based signatures safe: replacements and index collisions reuse one-time keys, and one reuse makes forgery far cheaper than intended. Safety must come from the signer's state. With a small LMS tree, four wallet rules and a stateless fallback leaf, a Bitcoin output can use 1,380-byte post-quantum signatures, with a reduction to standard assumptions and a validation cost comparable to SLH-DSA. We invite review of the state rules and their assumptions in particular, since they carry the security of the design.
+
+\section*{Artifacts}
+Reference implementation, tests and the script that generates every number in this paper: \url{https://github.com/karinCrypto/bitcoin-quantum-scaling-patent-} (directory \texttt{analysis/}).
+
+\appendix
+\section{Corrections to the v1 draft}\label{app:errata}
+\begin{itemize}
+\item The index-collision bound of v1 (Theorem~1) was $q^2/2^{257-h}$; the correct per-pair probability is $2^{-h}$ (Proposition~\ref{prop:collide}).
+\item v1 argued that RBF yields a different index because the replacement has a different txid. The index is derived from the \emph{spent} outpoint, which the replacement shares (Proposition~\ref{prop:rbf}).
+\item v1 estimated 0.011~BTC per transaction for a 4.2~KB signature at 10~sat/vB. The signature adds about 1,051~vB, i.e.\ about 10,510~sat (0.000105~BTC); the whole input is about 1,092~vB.
+\item v1 gave the probability that a 40\% attacker catches up from 6 blocks behind, $(0.4/0.6)^6$, as 0.088\%; the value is 8.8\%.
+\item v1's example of 2,500 SLH-DSA transactions per block exceeds the block weight limit; at most 494 SLH-DSA-SHA2-128s inputs fit.
+\item v1's Merkle-vectorization speedup concerned a component that is a small fraction of verification and relied on extrapolated benchmarks; it is withdrawn.
+\item v1 built on Taproot outputs without addressing the elliptic-curve key path, and described the change as requiring no consensus changes; both are corrected in Section~\ref{sec:design}.
+\end{itemize}
+
+\begin{thebibliography}{99}
+\bibitem{nakamoto} S.~Nakamoto, ``Bitcoin: A peer-to-peer electronic cash system,'' 2008.
+\bibitem{shor} P.~W. Shor, ``Polynomial-time algorithms for prime factorization and discrete logarithms on a quantum computer,'' \emph{SIAM J. Comput.}, vol.~26, no.~5, pp.~1484--1509, 1997.
+\bibitem{aggarwal} D.~Aggarwal, G.~Brennen, T.~Lee, M.~Santha, and M.~Tomamichel, ``Quantum attacks on Bitcoin, and how to protect against them,'' \emph{Ledger}, vol.~3, pp.~68--90, 2018.
+\bibitem{bip340} P.~Wuille, J.~Nick, and T.~Ruffing, ``Schnorr signatures for secp256k1,'' BIP~340, 2020.
+\bibitem{bip341} P.~Wuille, J.~Nick, and A.~Towns, ``Taproot: SegWit version 1 spending rules,'' BIP~341, 2020.
+\bibitem{bip342} P.~Wuille, J.~Nick, and A.~Towns, ``Validation of Taproot scripts,'' BIP~342, 2020.
+\bibitem{bip141} E.~Lombrozo, J.~Lau, and P.~Wuille, ``Segregated witness (consensus layer),'' BIP~141, 2015.
+\bibitem{bip125} D.~A. Harding and P.~Todd, ``Opt-in full replace-by-fee signaling,'' BIP~125, 2015.
+\bibitem{core28} Bitcoin Core developers, ``Bitcoin Core 28.0 release notes,'' Oct.\ 2024. \url{https://bitcoincore.org/en/releases/28.0/}
+\bibitem{bip44} M.~Palatinus and P.~Rusnak, ``Multi-account hierarchy for deterministic wallets,'' BIP~44, 2014.
+\bibitem{bip360} H.~Beast, E.~Heilman, and I.~F.~Duke, ``Pay-to-Merkle-Root (P2MR),'' BIP~360, draft, 2025.
+\bibitem{rfc8554} D.~McGrew, M.~Curcio, and S.~Fluhrer, ``Leighton--Micali hash-based signatures,'' RFC~8554, Apr.\ 2019.
+\bibitem{rfc8391} A.~H\"ulsing, D.~Butin, S.~Gazdag, J.~Rijneveld, and A.~Mohaisen, ``XMSS: eXtended Merkle Signature Scheme,'' RFC~8391, May 2018.
+\bibitem{sp800208} D.~A. Cooper, D.~C. Apon, Q.~H. Dang, M.~S. Davidson, M.~J. Dworkin, and C.~A. Miller, ``Recommendation for stateful hash-based signature schemes,'' NIST SP~800-208, Oct.\ 2020.
+\bibitem{fips205} National Institute of Standards and Technology, ``Stateless hash-based digital signature standard,'' FIPS~205, Aug.\ 2024.
+\bibitem{sphincsplus} D.~J. Bernstein, A.~H\"ulsing, S.~K\"olbl, R.~Niederhagen, J.~Rijneveld, and P.~Schwabe, ``The SPHINCS$^+$ signature framework,'' in \emph{ACM CCS 2019}, pp.~2129--2146, 2019.
+\bibitem{katz} J.~Katz, ``Analysis of a proposed hash-based signature standard,'' in \emph{Security Standardisation Research (SSR 2016)}, LNCS~10074, pp.~261--273, 2016.
+\bibitem{fluhrer} S.~Fluhrer, ``Further analysis of a proposed hash-based signature standard,'' IACR Cryptology ePrint Archive, Report 2017/553, 2017.
+\bibitem{eaton} E.~Eaton, ``Leighton--Micali hash-based signatures in the quantum random-oracle model,'' in \emph{Selected Areas in Cryptography (SAC 2017)}, LNCS~10719, 2017.
+\bibitem{statemgmt} D.~McGrew, P.~Kampanakis, S.~Fluhrer, S.-L. Gazdag, D.~Butin, and J.~Buchmann, ``State management for hash-based signatures,'' in \emph{Security Standardisation Research (SSR 2016)}, LNCS~10074, 2016.
+\bibitem{rfc10033} T.~Wiggers, K.~Bashiri, S.~K\"olbl, J.~Goodman, and S.~Kousidis, ``Hash-based signatures: State and backup management,'' RFC~10033, Sept.\ 2026.
+\bibitem{kudinov} M.~Kudinov and J.~Nick, ``Hash-based signature schemes for Bitcoin,'' IACR Cryptology ePrint Archive, Report 2025/2203, 2025.
+\end{thebibliography}
+
+\end{document}
