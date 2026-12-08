@@ -3,7 +3,7 @@
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 [![Status: research draft v2](https://img.shields.io/badge/Status-Research%20draft%20v2-orange.svg)](#status)
 
-**Author:** Eunji (Karin) Lee, independent researcher
+**Author:** Eunji (Karin) Lee, Trillion Volt (Seoul, South Korea)
 
 QRMVL studies how Bitcoin could use **stateful** hash-based signatures (LMS), which are much smaller than the stateless standard SLH-DSA, without the one-time-key reuse that makes stateful schemes dangerous.
 
