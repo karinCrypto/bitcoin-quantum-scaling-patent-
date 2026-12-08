@@ -322,7 +322,7 @@ def main() -> None:
     print()
     print("Independently of collisions, an RBF replacement spends the SAME outpoint, so a deterministic index derived from it signs two different messages with one LM-OTS key with probability 1.\n")
 
-    print("## 3b. Cost of forging after a single leaf reuse\n")
+    print("## 3b. Cost of forging after a single reuse of a one-time key\n")
     print("log2 of the expected number of attempts (each = one hash with a fresh randomizer C) to forge on an LM-OTS key that signed two random messages. Exact per pair; distribution over random pairs.\n")
     print("| LM-OTS | median | 10th pct | 90th pct | pairs |")
     print("|---|---:|---:|---:|---:|")

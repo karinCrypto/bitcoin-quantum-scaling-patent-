@@ -67,7 +67,7 @@ index = H(txid || vout || ...) mod 2^h; probability that at least two of N UTXOs
 
 Independently of collisions, an RBF replacement spends the SAME outpoint, so a deterministic index derived from it signs two different messages with one LM-OTS key with probability 1.
 
-## 3b. Cost of forging after a single leaf reuse
+## 3b. Cost of forging after a single reuse of a one-time key
 
 log2 of the expected number of attempts (each = one hash with a fresh randomizer C) to forge on an LM-OTS key that signed two random messages. Exact per pair; distribution over random pairs.
 

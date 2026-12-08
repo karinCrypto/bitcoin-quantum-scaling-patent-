@@ -44,4 +44,4 @@ For comparison, a Schnorr key-path input today is 57.5 vB.
 
 ## Node policy (defence in depth, not security)
 
-A node may refuse to relay a transaction that uses an LMS leaf `(I, q)` it has already seen in its mempool with a different digest. This catches faulty wallets; it does not stop an adversary who already saw both signatures.
+A node may refuse to relay a transaction that uses a one-time key `(I, q)` it has already seen in its mempool with a different digest. This catches faulty wallets; it does not stop an adversary who already saw both signatures.
